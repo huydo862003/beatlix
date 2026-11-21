@@ -1,18 +1,32 @@
 use super::component::{
-  LightEmitterComponent, LightOccluderComponent, LightReceiverComponent, TransformComponent,
+  DirectionalEmitterComponent, OpaqueComponent, PointEmitterComponent, SceneEntityIdComponent,
+  ScreenBoundsComponent, SurfaceComponent,
 };
 
-/// Archetype for entities that emit light
 #[ecs_macros::archetype]
-pub struct LightEmitterArchetype {
-  pub transform: TransformComponent,
-  pub emitter: LightEmitterComponent,
+pub struct EmitterArchetype {
+  pub scene_entity_id: SceneEntityIdComponent,
+  pub bounds: ScreenBoundsComponent,
+  pub emitter: DirectionalEmitterComponent,
 }
 
-/// Archetype for entities that block and receive light
 #[ecs_macros::archetype]
-pub struct LightBlockerArchetype {
-  pub transform: TransformComponent,
-  pub occluder: LightOccluderComponent,
-  pub receiver: LightReceiverComponent,
+pub struct PointEmitterArchetype {
+  pub scene_entity_id: SceneEntityIdComponent,
+  pub bounds: ScreenBoundsComponent,
+  pub emitter: PointEmitterComponent,
+}
+
+#[ecs_macros::archetype]
+pub struct OpaqueArchetype {
+  pub scene_entity_id: SceneEntityIdComponent,
+  pub bounds: ScreenBoundsComponent,
+  pub opaque: OpaqueComponent,
+}
+
+#[ecs_macros::archetype]
+pub struct SurfaceArchetype {
+  pub scene_entity_id: SceneEntityIdComponent,
+  pub bounds: ScreenBoundsComponent,
+  pub surface: SurfaceComponent,
 }

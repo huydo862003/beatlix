@@ -7,14 +7,12 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-wasm = ["dep:wasm-bindgen", "dep:serde", "dep:serde-wasm-bindgen"]
-
 [dependencies]
 ecs = { path = "crates/ecs" }
 ecs-macros = { path = "crates/ecs-macros" }
 glam = "0.34.3"
-usvg = "0.45"
-serde = { version = "1", features = ["derive"], optional = true }
-serde-wasm-bindgen = { version = "0.6", optional = true }
-wasm-bindgen = { version = "0.2", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+tsify-next = "0.5"
+wasm-bindgen = "0.2"
+console_error_panic_hook = "0.1"

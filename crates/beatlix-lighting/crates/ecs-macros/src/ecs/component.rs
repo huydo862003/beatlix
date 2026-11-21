@@ -21,7 +21,12 @@ pub fn component_impl(item: TokenStream) -> TokenStream {
 
   output.extend::<TokenStream>(
     quote! {
-      impl ::ecs::EcsComponent for #component_name {}
+      impl ::ecs::EcsComponent for #component_name {
+        fn get_id() -> ::ecs::EcsComponentId {
+          static ID: ::std::sync::OnceLock<::ecs::EcsComponentId> = ::std::sync::OnceLock::new();
+          *ID.get_or_init(::ecs::EcsComponentId::next)
+        }
+      }
 
       ::ecs::inventory::submit! {
         ::ecs::ComponentInventoryEntry {

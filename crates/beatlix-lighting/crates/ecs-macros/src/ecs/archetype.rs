@@ -35,6 +35,11 @@ pub fn archetype_impl(item: TokenStream) -> TokenStream {
     #archetype_struct
 
     impl ::ecs::EcsArchetype for #archetype_name {
+      fn get_id() -> ::ecs::EcsArchetypeId {
+        static ID: ::std::sync::OnceLock<::ecs::EcsArchetypeId> = ::std::sync::OnceLock::new();
+        *ID.get_or_init(::ecs::EcsArchetypeId::next)
+      }
+
       fn component_ids() -> Vec<::ecs::EcsComponentId> {
         vec![
           #( <#field_types as ::ecs::EcsComponent>::get_id(), )*

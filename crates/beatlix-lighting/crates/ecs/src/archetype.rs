@@ -1,8 +1,7 @@
-use std::sync::{OnceLock, atomic::AtomicUsize};
+use std::sync::atomic::AtomicUsize;
 
 use crate::{EcsComponent, EcsComponentId, EcsStorage, entity::EcsEntityId};
 
-/* Classes of entities that share the same ECS Components */
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct EcsArchetypeId(usize);
 
@@ -11,24 +10,24 @@ impl EcsArchetypeId {
   pub(crate) fn index(&self) -> usize {
     self.0
   }
+
+  pub fn next() -> Self {
+    Self(INTERNAL_ECS_ARCHETYPE_ID_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+  }
 }
 
 static INTERNAL_ECS_ARCHETYPE_ID_COUNTER: AtomicUsize = AtomicUsize::new(0);
-pub trait EcsArchetype: Send + Sync + 'static {
-  fn get_id() -> EcsArchetypeId {
-    static ID: OnceLock<EcsArchetypeId> = OnceLock::new();
-    *ID.get_or_init(|| {
-      let id = INTERNAL_ECS_ARCHETYPE_ID_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-      EcsArchetypeId(id)
-    })
-  }
 
-  /// Returns the component ids that make up this archetype
+pub trait EcsArchetype: Send + Sync + 'static {
+  /// Return the globally unique ID for this archetype type (stable across program lifetime)
+  fn get_id() -> EcsArchetypeId;
+
+  /// List all component IDs that make up this archetype
   fn component_ids() -> Vec<EcsComponentId>;
 
-  /// Write all component values to storage for the given entity
+  /// Move all component values into storage under the given entity
   fn write_to_storage(self, storage: &mut EcsStorage, entity_id: EcsEntityId);
 }
 
-/* A trait indicating that an archetype has a component */
+/// Marker trait: archetype A contains component C
 pub trait EcsArchetypeWithComponent<C: EcsComponent>: EcsArchetype {}
