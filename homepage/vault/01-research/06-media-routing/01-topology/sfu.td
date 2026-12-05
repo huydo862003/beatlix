@@ -7,55 +7,33 @@ A **Selective Forwarding Unit (SFU)** is a server that sits in the media path an
 
 ## Context
 
-SFU is the dominant topology for real-time group calls. It emerged as the direct answer to the core failure of mesh:
+- [Mesh](./mesh.td) requires each client to upload n - 1 streams, which breaks down beyond 4 participants.
+- SFU solves this by introducing a server that **collapses each client's upload to a single stream** while handling all fan-out.
+- SFU is the **dominant topology for real-time group calls** in production today.
+- It is the baseline all other server-mediated topologies are compared against:
+  - [MCU](./mcu.td) trades server CPU for lower client download cost.
+  - [Cascaded SFU](./cascaded-sfu.td) trades operational complexity for geographic scale.
+  - [Hybrid](./hybrid-p2p-sfu.td) trades signaling complexity for cost savings on small sessions.
 
-- Clients cannot sustain O(n) upload streams to n participants.
-- By introducing a server, the SFU collapses each client's upload to a single stream.
-- The server handles all the fan-out.
+## Motivation & Idea
 
-The SFU is the **baseline** you compare everything else against:
+The core insight: **the server should forward, not process**.
 
-- **MCU** trades server CPU for lower client download cost.
-- **Cascaded SFU** trades operational complexity for geographic scale.
-- **Hybrid** trades signaling complexity for cost savings on small sessions.
+- Each client uploads **one stream** to the SFU, regardless of how many participants are in the session.
+- The SFU reads RTP packet headers to decide **who gets what**, then forwards copies without touching the encoded payload.
+- Because it never decodes, the SFU adds **under 5 ms** of processing latency. The dominant latency factor is network RTT to the server.
 
-## How it works
+The word "selective" is key. The SFU makes per-subscriber forwarding decisions:
 
-Each participant opens a single WebRTC connection to the SFU instead of to every other peer:
+- **Simulcast**: a publisher sends the same content at multiple bitrates (e.g., 1080p, 480p, 180p). The SFU picks the layer that matches each subscriber's available bandwidth.
+- **SVC (Scalable Video Coding)**: similar idea but encoded in a single layered stream. The SFU drops enhancement layers per subscriber.
+- **Silence suppression**: drops audio packets during silence. In large voice channels, only a few speakers are active at any time.
+- **RTCP relay**: forwards receiver reports back to the publisher so its encoder can adapt bitrate to actual network conditions.
 
-- Each peer **uploads one stream** to the SFU.
-- The SFU reads RTP headers to decide what to forward.
-- The SFU **forwards copies** of each stream to all relevant subscribers.
-- The SFU never touches the encoded payload.
-
-Because the SFU never decodes, it adds minimal processing latency (under 5 ms). The main latency contribution is the network round-trip to the server.
-
-::: details Why "selective" forwarding
-The SFU does not blindly forward everything. It makes per-subscriber decisions:
-
-- **Simulcast**: a publisher sends the same content at multiple bitrates (e.g., 1080p, 480p, 180p).
-
-  - The SFU forwards the layer appropriate for each subscriber's available bandwidth.
-  - Different subscribers can receive different quality levels from the same publisher simultaneously.
-- **SVC (Scalable Video Coding)**: similar to simulcast but encoded in a single layered stream.
-
-  - The SFU drops enhancement layers it does not need to forward for a given subscriber.
-- **Silence suppression**: audio packets are dropped entirely during silence.
-
-  - Discord notes that large voice channels have only a few concurrent speakers at any time.
-  - Dropping silent audio dramatically reduces egress.
-- **RTCP relay**: the SFU relays RTCP receiver reports from subscribers back to the publisher.
-
-  - The publisher's encoder can then adjust its bitrate to match actual network conditions.
-:::
-
-## What the SFU does not do
-
+What the SFU does **not** do:
 - Does not decode or re-encode streams.
 - Does not composite or mix streams into a single output.
-- Does not decide the visual layout - each client renders the grid locally from the separate streams it receives.
-
-This keeps server CPU low but means each client must decode **n - 1 incoming streams** simultaneously.
+- Does not decide the visual layout - each client renders separately from the individual streams it receives.
 
 ::: details How Discord does it
 Discord runs a custom SFU originally written in C++, later migrated to Rust:
@@ -68,10 +46,122 @@ Discord runs a custom SFU originally written in C++, later migrated to Rust:
 ::: details How Google Meet does it
 - Uses an SFU as its primary path for all live calls.
 - Does not decode or mix on the server during live sessions - each client renders the grid layout locally.
-- Switches to MCU-style server-side mixing only for recordings and PSTN gateway connections, where a single composite stream is required downstream.
+- Switches to MCU-style server-side mixing only for recordings and PSTN gateway connections.
 :::
 
-## Pros
+## Flows
+
+### Connect and publish
+
+A client joins the session by connecting to the SFU via WebRTC. After the connection is established, the client publishes its tracks (audio, video).
+
+- The signaling server tells the client which SFU to connect to.
+- The client opens **one WebRTC connection** to the SFU (not to other peers).
+- Publishing and subscribing are separate operations on that same connection.
+
+```mermaid
+sequenceDiagram
+    participant Signal as Signaling Server
+    participant SFU as SFU
+    participant A as Client A
+
+    A->>Signal: join(roomId)
+    Signal->>A: sfu_address, sessionToken
+    A->>SFU: WebRTC offer
+    SFU->>A: answer
+    Note over A,SFU: ICE + DTLS handshake
+
+    A->>SFU: publish(trackId: "a-video")
+    A->>SFU: publish(trackId: "a-audio")
+    A-->>SFU: RTP stream (a-video)
+    A-->>SFU: RTP stream (a-audio)
+```
+
+### Subscribe and receive
+
+When another participant joins and publishes, the first client can subscribe to their tracks. The SFU starts forwarding the publisher's RTP packets to the subscriber.
+
+```mermaid
+sequenceDiagram
+    participant SFU as SFU
+    participant A as Client A
+    participant B as Client B
+
+    Note over B,SFU: B has already connected and published
+    B-->>SFU: RTP stream (b-video)
+
+    A->>SFU: subscribe(trackId: "b-video")
+    SFU-->>A: RTP stream (b-video, forwarded)
+
+    B->>SFU: subscribe(trackId: "a-video")
+    SFU-->>B: RTP stream (a-video, forwarded)
+```
+
+Each subscriber receives **separate streams** per remote participant. The client is responsible for rendering the layout (grid, spotlight, etc.) locally from those individual streams.
+
+### Simulcast layer switching
+
+A publisher sends the same content at multiple quality levels. The SFU independently selects which layer to forward to each subscriber based on that subscriber's network conditions.
+
+- The publisher **always sends all layers** - it does not change encoding based on who is subscribing.
+- The SFU switches layers per subscriber **without notifying the publisher**.
+- Different subscribers can receive different layers simultaneously.
+
+```mermaid
+sequenceDiagram
+    participant A as Client A (publisher)
+    participant SFU as SFU
+    participant B as Client B (good bandwidth)
+    participant C as Client C (poor bandwidth)
+
+    A-->>SFU: RTP (1080p layer)
+    A-->>SFU: RTP (480p layer)
+    A-->>SFU: RTP (180p layer)
+
+    Note over SFU: select per subscriber
+    SFU-->>B: RTP (1080p)
+    SFU-->>C: RTP (180p)
+
+    C->>SFU: RTCP REMB (bandwidth improved)
+    Note over SFU,C: SFU upgrades C to 480p
+    SFU-->>C: RTP (480p)
+    Note over A,SFU: A still sends all three layers unchanged
+```
+
+### Unsubscribe
+
+A client can stop receiving a specific track without leaving the session. The SFU stops forwarding that track to the client.
+
+```mermaid
+sequenceDiagram
+    participant SFU as SFU
+    participant A as Client A
+
+    A->>SFU: unsubscribe(trackId: "b-video")
+    Note over SFU,A: SFU stops forwarding b-video to A
+    Note over SFU,A: A's other subscriptions continue unchanged
+```
+
+### Leave
+
+When a client disconnects, the SFU removes its published tracks and stops forwarding them to all subscribers.
+
+```mermaid
+sequenceDiagram
+    participant Signal as Signaling Server
+    participant SFU as SFU
+    participant A as Client A
+    participant B as Client B
+
+    B->>SFU: disconnect
+    SFU->>SFU: remove B's published tracks
+    Note over SFU,A: SFU stops forwarding b-video, b-audio to A
+    Signal->>A: peer_left(B)
+```
+
+## Pros, Cons & Tradeoffs
+
+**Pros:**
 
 - **Single upload per client**: each peer uploads one stream regardless of session size.
 - **Low server CPU**: forwarding RTP packets requires almost no compute per stream.
@@ -80,60 +170,42 @@ Discord runs a custom SFU originally written in C++, later migrated to Rust:
 - **Low latency**: 150-300 ms end-to-end, dominated by network RTT.
 - **Horizontal scaling**: SFU servers are stateless enough to scale out; large sessions can span a cluster.
 
-## Cons
+**Cons:**
 
 - **Client must decode n - 1 streams**: as session size grows, client CPU becomes the bottleneck.
-
   - At 20+ participants, only a subset (active speakers, visible tiles) should be subscribed.
-- **Server egress scales as O(m × n)**: for m publishers and n subscribers, the SFU must send m streams to each of n subscribers.
-
+- **Server egress scales as O(m x n)**: for m publishers and n subscribers, the SFU must send m streams to each of n subscribers.
   - Egress cost grows with session size.
 - **No codec translation**: the SFU forwards packets as-is.
-
   - If a publisher sends VP8 and a subscriber only supports H.264, the SFU cannot bridge them. An MCU can.
 - **Single server is a geographic bottleneck**: participants far from the server get higher latency.
-
   - Requires a cascaded deployment to fix.
 
-## Suitable use cases
+**Suitable for:**
 
-- **Group video calls (5-50 participants)**: the standard case. Each client can handle decoding a moderate number of streams.
-- **Large voice channels**: silence suppression dramatically reduces actual forwarding load.
+- **Group video calls (5-50 participants)**: each client can handle decoding a moderate number of streams.
+- **Large voice channels**: silence suppression reduces forwarding load. Discord scales to thousands per channel this way.
+- **Heterogeneous networks**: simulcast makes the SFU the right choice when participants have wildly different bandwidth.
 
-  - Discord scales to thousands of voice users per channel with this.
-- **Sessions with heterogeneous network conditions**: simulcast makes the SFU the right choice when participants have wildly different bandwidth.
+**vs other topologies:**
 
-## Tradeoffs vs other topologies
-
-- **[Mesh](./mesh.td)**:
-
-  - SFU costs a media server; mesh costs nothing.
-  - For 2 participants, mesh wins on latency and cost.
-  - For 3+, SFU's single upload stream wins.
-  - SFU enables simulcast adaptation that mesh cannot do.
-
-- **[MCU](./mcu.td)**:
-
-  - SFU has lower server CPU and lower latency (no encode cycle).
-  - MCU reduces client download to one stream and handles codec translation.
-  - SFU wins for live interactive calls.
-  - MCU wins only where a single mixed output is required (recording, PSTN).
-
-- **[Cascaded SFU](./cascaded-sfu.td)**:
-
+- **[Mesh](./mesh.td)**
+  - Mesh is free but each client must upload n - 1 streams, which breaks at 3+ participants.
+  - SFU collapses that to a single upload and enables per-subscriber simulcast, which mesh cannot do.
+  - For 2 participants, mesh still wins on latency and cost since there is no server in the path.
+- **[MCU](./mcu.td)**
+  - SFU has lower server CPU and lower latency because it never decodes or re-encodes.
+  - MCU wins only where a single mixed output is required (recording pipelines, PSTN gateways).
+  - MCU can also do codec translation (e.g. VP8 to H.264), which SFU cannot since it forwards packets as-is.
+- **[Cascaded SFU](./cascaded-sfu.td)**
   - A single SFU is simpler and cheaper for small-to-medium deployments.
-  - Cascaded SFU removes the single-server ceiling and reduces geographic latency.
-  - Start with a single SFU; migrate to cascaded when you hit the limits.
-
-- **[Hybrid](./hybrid-p2p-sfu.td)**:
-
-  - SFU always incurs server media cost, even for 1:1 calls.
-  - Hybrid avoids that cost for small sessions by using P2P first.
-  - If 1:1 calls are a significant portion of traffic, hybrid saves meaningful egress cost.
-  - If most sessions are 3+, the complexity of hybrid is not worth it.
-
-- **[MoQ](./moq.td)**:
-
-  - SFU is for interactive group calls; MoQ targets one-to-many broadcast.
-  - SFU egress scales as O(subscribers); MoQ relay egress scales as O(relay fan-out).
-  - MoQ is not yet a viable alternative for two-way interactive sessions.
+  - When you hit the limits (bandwidth ceiling, geographic latency, connection count), cascade by adding nodes.
+  - Start with one SFU and migrate to cascaded when you need it.
+- **[Hybrid](./hybrid-p2p-sfu.td)**
+  - SFU always incurs media server cost, even for 1:1 calls where a direct connection would be better.
+  - Hybrid avoids that cost by using P2P for small sessions and upgrading to SFU when the group grows.
+  - Worth it only if 1:1 calls are a significant portion of traffic, otherwise the signaling complexity is not justified.
+- **[MoQ](./moq.td)**
+  - SFU is for interactive group calls where everyone talks to everyone.
+  - MoQ is for one-to-many broadcast at massive scale, using relay fan-out instead of per-subscriber connections.
+  - Not yet viable for two-way interactive sessions.

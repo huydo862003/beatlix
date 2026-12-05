@@ -1,0 +1,11 @@
+[package]
+name = "beatlix-be"
+version = "0.1.0"
+edition.workspace = true
+
+[[bin]]
+name = "beatlix-be"
+path = "src/main.rs"
+
+[dependencies]
+ntex = { version = "2", features = ["tokio"] }

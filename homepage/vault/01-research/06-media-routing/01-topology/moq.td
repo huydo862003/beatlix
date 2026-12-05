@@ -3,154 +3,208 @@ _label: "MoQ (Media over QUIC)"
 _icon: icon.radio
 ---
 
-**Media over QUIC (MoQ)** is an IETF **publish/subscribe transport** for live and on-demand media, running over **QUIC** and **WebTransport**. It defines a relay model where intermediate nodes subscribe to a stream once and fan it out to downstream subscribers, combining **WebRTC-class latency** with **CDN-class scale**.
+**Media over QUIC (MoQ)** is an IETF protocol for live media delivery where intermediate relay nodes subscribe to a stream once and push it to their own downstream subscribers. It is designed for **one-to-many broadcast at massive scale** with low latency.
 
-MoQ is **not a replacement for WebRTC in two-way calls**. It targets **one-to-many live delivery** - the space where LL-HLS is too slow and per-viewer SFU sessions are too expensive.
+MoQ is **not a replacement for WebRTC**. It does not handle two-way calls. It targets the problem that [SFU](./sfu.td) cannot solve: delivering a live stream to thousands or millions of passive viewers with sub-second latency.
 
 ## Context
 
-The existing approaches (SFU, cascaded SFU) all build on **WebRTC's transport layer**: DTLS/SRTP over UDP, with per-subscriber connections:
+- [SFU](./sfu.td) maintains a **dedicated connection per subscriber** and pushes streams to each one. Egress scales as O(subscribers).
+- For a live concert with 500,000 viewers at 3 Mbps each, that is **1.5 Tbps of egress from a single server**. This does not work.
+- **CDN delivery** (HLS, DASH) handles broadcast scale by caching at edge servers, but adds **10-30 seconds of latency** because viewers must wait for buffered chunks.
+- [Cascaded SFU](./cascaded-sfu.td) distributes load across nodes, but requires custom inter-node protocols and explicit session wiring.
+- MoQ closes the gap: **relay fan-out like a CDN, latency approaching WebRTC**, with the relay model built into the protocol itself.
 
-- Works well for **interactive group calls**.
-- Struggles at **broadcast scale** (thousands to millions of viewers):
+## Motivation & Idea
 
-  - Every subscriber requires a dedicated connection.
-  - The SFU must actively send each stream to each one.
-  - Egress scales as O(subscribers) at the server level.
+The core idea: **subscribe-once, fan-out-many**, built into the transport.
 
-**CDN delivery** (HLS, DASH) handles broadcast scale but adds **3-30 seconds of latency** - too much for live interaction.
+A **MoQ relay** is both a subscriber and a publisher:
 
-MoQ is the protocol-level attempt to close that gap:
+- It subscribes to a track from its upstream source (publisher or parent relay).
+- It immediately pushes received data to all its own downstream subscribers.
+- It does **not buffer, decode, or re-encode** - data flows as soon as it is produced.
 
-- **Relay fan-out built into the transport**.
-- Latency approaching WebRTC.
-- Scale approaching a CDN.
+Relays chain into a **delivery tree**:
 
-## Data model
+```
+Streamer (publisher)
+  -> Relay A  (North America)        <- publisher sends once here
+      -> Relay B  (US East)
+          -> Viewer 1
+          -> Viewer 2
+          -> ... 50,000 viewers
+      -> Relay C  (US West)
+          -> ... 50,000 viewers
+  -> Relay D  (Europe)               <- publisher sends once here
+      -> ... 400,000 viewers
+```
 
-MoQ organizes media into a **strict hierarchy**. The structure is what enables relay efficiency:
+The publisher sends **two streams** (one to Relay A, one to Relay D), not 500,000. Each relay handles its own fan-out. Adding 100,000 more viewers in Europe adds load to Relay D and its children - it does not touch the publisher or Relay A.
 
-- **Track**: a time-ordered sequence of groups.
+This is exactly how a CDN works for HLS/DASH. The difference is MoQ uses **push/subscribe** instead of pull-and-cache, so data flows immediately rather than after a full chunk is buffered.
 
-  - The unit of subscription - a subscriber requests a track by name and receives its objects.
-- **Group**: a collection of objects forming a **join point**.
+### Why relays need structured data
 
-  - Groups must be **independently decodable** - no object in a group may depend on objects in another group.
-  - This is what allows relays and late joiners to work correctly.
-- **Object**: the base addressable unit.
+For a relay to forward data without understanding the codec, the data needs **explicit structure** that tells the relay where it can safely cut, drop, or start forwarding. MoQ defines three levels:
 
-  - A sequence of bytes with an ID, delivered over a QUIC stream or datagram.
+- **Object**: the smallest unit. A single frame or packet, delivered over a QUIC stream or datagram.
+- **Group**: a sequence of objects that is **independently decodable**. No object in a group may depend on objects from another group.
+  - In video terms, a group roughly corresponds to a GOP (group of pictures between keyframes).
+- **Track**: a time-ordered sequence of groups. The unit a subscriber requests by name.
 
-::: details Why groups matter for routing
-The **group boundary** is what makes relay decisions cheap:
+The **group boundary** is the key:
 
-- **Congestion control**: a relay can drop an entire group without breaking downstream decoding, as long as it signals the gap. No need to parse codec frames.
-- **Late join**: a new subscriber can start at the next group boundary without waiting for a keyframe request to propagate back to the origin.
-- **Prioritization**: groups can be assigned priorities. A relay under load drops low-priority groups first.
+- A relay can **drop an entire group** when overloaded, without breaking downstream decoding. No codec parsing needed.
+- A **late joiner** starts at the next group boundary without waiting for a keyframe request to propagate back to the origin.
+- Relays can **prioritize** by group priority. Under congestion, low-priority groups (B-frames, lower quality layers) are dropped first.
 
-This is equivalent to what an SFU does with **simulcast layers** - making forwarding decisions at a structural boundary rather than at the codec level - but generalized into the transport protocol itself.
+Without this structure, a relay would need to parse codec frames to know where it is safe to cut - defeating the purpose of a generic relay.
+
+::: details Compared to cascaded SFU
+Cascaded SFU achieves similar geographic distribution, but through custom inter-node protocols. Each SFU node must be explicitly wired into the session.
+
+MoQ builds the relay model **into the transport protocol**. Any MoQ-compliant relay can participate without custom integration. The relay does not need to understand the session - it just subscribes to tracks and forwards objects.
 :::
 
-## Relay architecture
+## Flows
 
-A MoQ relay is **both a publisher and a subscriber**. It subscribes to a track from an upstream source, then re-publishes it to downstream subscribers. Relays chain into a delivery tree:
+### Publisher announce
 
+The publisher starts by **announcing** a namespace to its directly connected relay. The announcement propagates down the relay tree so edge relays know what content is available for subscription.
+
+```mermaid
+sequenceDiagram
+    participant Publisher as Publisher
+    participant RelayA as Relay A (origin-facing)
+    participant RelayB as Relay B (edge)
+
+    Publisher->>RelayA: ANNOUNCE(namespace="concert/stream")
+    RelayA->>RelayB: ANNOUNCE(namespace="concert/stream")
+    Note over RelayB: now knows this namespace is available
 ```
-Publisher
-  -> Relay A (region 1)
-      -> Subscriber 1
-      -> Subscriber 2
-  -> Relay B (region 2)
-      -> Relay C
-          -> Subscriber 3
-          -> Subscriber 4
+
+No data flows yet. The announcement just registers that this namespace exists and can be subscribed to.
+
+### Viewer subscribe
+
+When a viewer wants to watch, it sends a **SUBSCRIBE** to its nearest relay. If that relay is not already subscribed upstream for this track, the subscription propagates up the relay tree until it reaches the publisher.
+
+The key efficiency: if a second viewer subscribes to the same track on the same edge relay, **no new upstream subscription is needed**. The relay is already receiving the data.
+
+```mermaid
+sequenceDiagram
+    participant Publisher as Publisher
+    participant RelayA as Relay A (origin-facing)
+    participant RelayB as Relay B (edge)
+    participant Viewer1 as Viewer 1
+    participant Viewer2 as Viewer 2
+
+    Viewer1->>RelayB: SUBSCRIBE(track="concert/stream/video")
+    Note over RelayB: not yet subscribed upstream - propagate
+    RelayB->>RelayA: SUBSCRIBE(track="concert/stream/video")
+    RelayA->>Publisher: SUBSCRIBE(track="concert/stream/video")
+
+    Note over Publisher,RelayB: subscription established - data starts flowing
+    Publisher-->>RelayA: OBJECT(group=1, seq=1, data=keyframe)
+    RelayA-->>RelayB: OBJECT(group=1, seq=1, data=keyframe)
+    RelayB-->>Viewer1: OBJECT(group=1, seq=1, data=keyframe)
+
+    Viewer2->>RelayB: SUBSCRIBE(track="concert/stream/video")
+    Note over RelayB: already subscribed upstream - no propagation needed
+
+    Publisher-->>RelayA: OBJECT(group=1, seq=2, data=frame)
+    RelayA-->>RelayB: OBJECT(group=1, seq=2, data=frame)
+    RelayB-->>Viewer1: OBJECT(group=1, seq=2, data=frame)
+    RelayB-->>Viewer2: OBJECT(group=1, seq=2, data=frame)
 ```
 
-**Key property**: each relay subscribes to its upstream **once**, regardless of how many downstream subscribers it has:
+### Late join at group boundary
 
-- Adding 1000 more subscribers to Relay C does not increase load on Relay B, Relay A, or the publisher.
-- Load is **distributed at each relay tier**.
-- This is how CDN fan-out works for HLS/DASH. MoQ brings the same model to low-latency live media.
+When a viewer joins mid-stream, it cannot start decoding from an arbitrary point - it needs a keyframe. MoQ handles this at the protocol level: the viewer subscribes with `start=next_group`, and the relay waits for the next independently decodable group before forwarding.
 
-## Pros
+```mermaid
+sequenceDiagram
+    participant Publisher as Publisher
+    participant Relay as Relay
+    participant Late as Late Viewer
 
-- **CDN-scale fan-out**: relay tree distributes egress load across the network.
+    Note over Publisher,Relay: group=5 is in progress
+    Publisher-->>Relay: OBJECT(group=5, seq=3)
+    Publisher-->>Relay: OBJECT(group=5, seq=4)
 
-  - The publisher's upstream connection does not grow with subscriber count.
-- **Low latency**: targets sub-500 ms, approaching WebRTC.
+    Late->>Relay: SUBSCRIBE(track="...", start=next_group)
+    Note over Relay,Late: wait for next group boundary
 
-  - QUIC enables this with stream prioritization and 0-RTT resumption.
-- **Network-aware routing**: relays can be placed at network edges.
+    Publisher-->>Relay: OBJECT(group=6, seq=1, data=keyframe)
+    Relay-->>Late: OBJECT(group=6, seq=1, data=keyframe)
+    Publisher-->>Relay: OBJECT(group=6, seq=2)
+    Relay-->>Late: OBJECT(group=6, seq=2)
+    Note over Relay,Late: Late viewer can decode cleanly from group=6
+```
 
-  - Each subscriber connects to the nearest relay rather than a central server.
-- **Group-aware drop decisions**: relays can intelligently drop content under congestion without parsing codec frames.
-- **Built on QUIC**:
+This eliminates the need for keyframe requests to propagate back to the publisher - a round-trip that adds latency in SFU-based systems.
 
-  - No head-of-line blocking between tracks (multiplexing).
-  - Connection migration.
-  - 0-RTT reconnection.
+### Unsubscribe propagation
 
-## Cons
+When a viewer unsubscribes, the edge relay checks if any other downstream subscribers exist for that track. If not, it propagates the unsubscribe upstream. This continues up the tree until a relay that still has other subscribers absorbs the unsubscribe.
 
-- **Not production-ready for general use (as of 2026)**:
+```mermaid
+sequenceDiagram
+    participant Publisher as Publisher
+    participant RelayA as Relay A
+    participant RelayB as Relay B
+    participant Viewer as Viewer
 
-  - The IETF draft (`draft-ietf-moq-transport`) is still active.
-  - Implementations exist but are not widely deployed for end-user products.
-- **Not designed for interactive two-way calls**:
+    Viewer->>RelayB: UNSUBSCRIBE(track="concert/stream/video")
+    Note over RelayB: no more downstream subscribers for this track
+    RelayB->>RelayA: UNSUBSCRIBE(track="concert/stream/video")
+    Note over RelayA: check if other relays still subscribed
+    RelayA->>Publisher: UNSUBSCRIBE(track="concert/stream/video")
+    Note over Publisher: stop producing if no subscribers remain
+```
 
-  - MoQ is a pub/sub model.
-  - Does not handle the signaling, ICE negotiation, or bidirectional media flow that interactive calls require.
-- **Ecosystem immaturity**: browser support, relay implementations, and tooling are early-stage compared to WebRTC.
-- **Operational complexity**: running a relay tree is more complex than running a fleet of SFUs.
+## Pros, Cons & Tradeoffs
 
-  - Relay peering, routing tables, and failover must all be managed.
+**Pros:**
 
-## Suitable use cases
+- **CDN-scale fan-out**: each relay serves its own downstream subscribers. The publisher's upstream bandwidth does not grow with viewer count.
+- **Sub-second latency**: data is pushed as it is produced, not buffered into chunks. QUIC enables 0-RTT resumption and stream prioritization.
+- **Network-aware placement**: relays deploy at network edges. Each viewer connects to their nearest relay, not a central server.
+- **Generic relays**: relays do not need to understand the codec or the session. They operate on tracks, groups, and objects.
+- **QUIC transport**: no head-of-line blocking between tracks, connection migration, 0-RTT reconnection.
 
-- **Large-scale live streaming** (thousands to millions of viewers):
+**Cons:**
 
-  - Where HLS/DASH latency is too high.
-  - Where per-viewer SFU connections are too expensive.
-- **Sports, concerts, live events**: audiences that need low-latency but are **passive viewers** rather than interactive participants.
-- **CDN infrastructure teams** building the next generation of live delivery infrastructure.
+- **Not production-ready (as of 2026)**: the base spec (`draft-ietf-moq-transport`) is still an active IETF draft. Implementations exist but are not widely deployed for end-user products.
+- **One-to-many only**: MoQ is pub/sub. It does not handle the signaling, ICE, or bidirectional flow that interactive calls require. It cannot replace WebRTC for group calls.
+- **Immature ecosystem**: browser support, relay implementations, and tooling are early-stage.
+- **Relay infrastructure to operate**: running a relay tree requires managing relay peering, routing, and failover - more complex than a fleet of SFUs.
 
-Not suitable for standard group calls or any use case requiring **true bidirectional interactivity**.
+**Suitable for:**
 
-## Tradeoffs vs other topologies
+- Live streaming to large passive audiences (sports, concerts, news) - thousands to millions of viewers who watch but do not interact.
+- Low-latency broadcast where HLS is too slow - second-screen sync, live betting, real-time commentary.
+- CDN providers building the next generation of live delivery.
 
-- **[Mesh](./mesh.td)**:
+Not suitable for group calls, conferencing, or anything requiring bidirectional media.
 
-  - Entirely different problem spaces.
-  - Mesh is for **small interactive calls** with no server.
-  - MoQ is for **large-scale broadcast**.
-  - They do not compete.
+**vs other topologies:**
 
-- **[SFU](./sfu.td)**:
-
-  - SFU maintains a **dedicated connection** to every subscriber and handles **bidirectional** interactive media.
-  - MoQ uses a **relay tree** where each relay aggregates downstream subscribers, targeting one-to-many delivery.
-  - SFU egress scales as **O(subscribers)**; MoQ relay egress scales as **O(relay fan-out)**, not O(total subscribers).
-  - SFU supports **true bidirectional media**; MoQ is primarily one-to-many.
-  - SFU is the right answer for **group calls**; MoQ is the right answer when "group" becomes "audience."
-
-- **[MCU](./mcu.td)**:
-
-  - MCU produces a **single mixed stream**; MoQ relays **individual tracks**.
-  - For broadcast at scale, MoQ is the direction the industry is moving toward.
-  - MCU-style mixing may survive as an **ingestion step** that feeds a MoQ origin.
-  - The two are complementary rather than competing.
-
-- **[Cascaded SFU](./cascaded-sfu.td)**:
-
-  - These solve the same scaling problem with different tools.
-  - Cascaded SFU achieves geographic distribution and fan-out using **WebRTC and custom inter-node protocols**.
-  - MoQ builds the relay model **into the transport layer**, making it more standardized and potentially more network-efficient.
-  - Cascaded SFU is **available today** and works with existing WebRTC clients.
-  - MoQ is the **cleaner long-term architecture** but requires new client support and ecosystem maturity.
-  - MoQ may eventually replace cascaded SFU for broadcast-scale scenarios, but not for interactive calls.
-
-- **[Hybrid](./hybrid-p2p-sfu.td)**:
-
-  - No meaningful overlap.
-  - Hybrid is an optimization for **interactive calls** that are often small.
-  - MoQ is for **passive audiences** at massive scale.
+- **[Mesh](./mesh.td)**
+  - Entirely different problem spaces, no overlap.
+- **[SFU](./sfu.td)**
+  - SFU connects to every subscriber directly with O(subscribers) egress and supports bidirectional media.
+  - MoQ distributes fan-out across a relay tree where the origin only connects to a handful of relays, not to every viewer.
+  - Use SFU for interactive group calls, MoQ for broadcast to passive audiences.
+- **[MCU](./mcu.td)**
+  - MCU produces a single mixed stream; MoQ relays individual tracks without mixing.
+  - They are complementary rather than competing: an MCU output could feed a MoQ origin as an ingestion step.
+- **[Cascaded SFU](./cascaded-sfu.td)**
+  - Both solve fan-out scaling but at different layers.
+  - Cascaded SFU uses custom inter-node wiring on top of WebRTC and requires explicit session management.
+  - MoQ builds relay fan-out into the transport protocol itself, so any compliant relay can participate without custom integration.
+  - Cascaded SFU works today with existing clients; MoQ is the cleaner architecture but needs ecosystem maturity.
+- **[Hybrid](./hybrid-p2p-sfu.td)**
+  - No overlap.
+  - Hybrid optimizes interactive calls; MoQ serves passive audiences at scale.

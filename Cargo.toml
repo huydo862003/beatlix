@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 members = [
-  "crates/beatlix-lighting",
-  "crates/beatlix-lighting/crates/*",
+  "lib/crates/beatlix-lighting",
+  "lib/crates/beatlix-lighting/crates/*",
+  "app/beatlix-be",
 ]
 
 [workspace.package]
