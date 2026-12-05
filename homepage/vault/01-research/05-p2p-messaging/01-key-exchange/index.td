@@ -100,8 +100,8 @@ $y = x^3 + ax + b$ is also cubic and Bezout still applies, but it doesn't work:
 
   Keys can be converted between the two via libsodium.
 
-- **X448**: ECDH over Curve448. Larger key, higher security margin, slower.
-- **X3DH**: Extended Triple Diffie-Hellman. Signal's protocol for offline key exchange.
+  - **X448**: ECDH over Curve448. Larger key, higher security margin, slower.
+  - **X3DH**: Extended Triple Diffie-Hellman. Signal's protocol for offline key exchange.
 - **Key bundle**: the set of public keys a recipient pre-uploads to a server so others can initiate encrypted conversations while the recipient is offline. It contains an identity key ($IK$), a signed pre-key ($SPK$) with its signature, and a batch of one-time pre-keys ($OPK_1, OPK_2, ...$). See [X3DH](#offline-key-exchange-x3dh-extended-triple-diffie-hellman).
 
 ## Online Key Exchange: ECDH Key Exchange
@@ -144,7 +144,7 @@ Both peers agree on:
 ::: details CVE-2020-0601 ("CurveBall")
 Windows CryptoAPI (Windows 10, Server 2016/2019) accepted custom curve parameters from certificates instead of enforcing hard-coded ones.
 
-The security guarantees came from given the parameters, it's hard to determine which **private key** produce a **public key**.
+The security guarantees came from given the parameters, it's hard to determine which **private key** produces a **public key**.
 
 If the parameters can be specified, you change what secret key produces a given public key, so an attacker can craft parameters where they know the secret key for an existing trusted public key.
 
