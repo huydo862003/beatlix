@@ -1,3 +1,6 @@
+---
+_label: "WebRTC"
+---
 
 WebRTC (Web Real-Time Communication) is a browser API and protocol stack that lets two browsers exchange audio, video, and arbitrary data directly, without routing through a server. It bundles ICE, STUN, TURN, SDP, DTLS, and SRTP into a single API.
 
