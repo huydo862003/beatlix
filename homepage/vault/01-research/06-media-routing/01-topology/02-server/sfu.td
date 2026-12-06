@@ -7,7 +7,7 @@ A **Selective Forwarding Unit (SFU)** is a server that sits in the media path an
 
 ## Context
 
-- [Mesh](./mesh.td) requires each client to upload n - 1 streams, which breaks down beyond 4 participants.
+- [Mesh](../01-pure-p2p/mesh.td) requires each client to upload n - 1 streams, which breaks down beyond 4 participants.
 - SFU solves this by introducing a server that **collapses each client's upload to a single stream** while handling all fan-out.
 - SFU is the **dominant topology for real-time group calls** in production today.
 - It is the baseline all other server-mediated topologies are compared against:
@@ -31,6 +31,7 @@ The word "selective" is key. The SFU makes per-subscriber forwarding decisions:
 - **RTCP relay**: forwards receiver reports back to the publisher so its encoder can adapt bitrate to actual network conditions.
 
 What the SFU does **not** do:
+
 - Does not decode or re-encode streams.
 - Does not composite or mix streams into a single output.
 - Does not decide the visual layout - each client renders separately from the individual streams it receives.
@@ -98,6 +99,32 @@ sequenceDiagram
 ```
 
 Each subscriber receives **separate streams** per remote participant. The client is responsible for rendering the layout (grid, spotlight, etc.) locally from those individual streams.
+
+### What the SFU reads per packet
+
+The SFU makes all forwarding decisions from **RTP headers and header extensions**. It never reads past the header into the encoded payload. The fields it uses:
+
+- **SSRC** (Synchronization Source) - identifies which participant's stream this packet belongs to. The SFU uses this to look up which subscribers should receive it.
+- **PT** (Payload Type) - identifies the codec (e.g. VP8, Opus). Used to distinguish audio from video and match simulcast layers.
+- **Sequence Number** - packet ordering. The SFU tracks this per subscriber to detect loss and generate NACK requests.
+- **Timestamp** - media timing. Used for jitter calculations and lip-sync between audio and video tracks.
+- **Marker Bit** - signals frame boundaries (e.g. last packet of a video frame). The SFU uses this to know when a complete frame has been forwarded.
+
+For simulcast and selective forwarding, the SFU also reads **header extensions**:
+
+- **RID** (Restriction Identifier) - labels which simulcast layer this packet belongs to (e.g. "high", "mid", "low").
+- **MID** (Media ID) - identifies which media section (from SDP) this packet belongs to, used with BUNDLE to demux multiple tracks over one transport.
+- **Audio Level** (RFC 6464) - the sender's current audio level. This is what enables silence suppression - the SFU reads this value to decide whether to forward or drop.
+
+### Why it needs no database
+
+Everything the SFU needs lives in **process memory**. There is no persistent state to query:
+
+- **Routing table** - a map of SSRC to subscriber list, built when clients connect and subscribe.
+- **Simulcast state** - which layer each subscriber is currently receiving, updated on RTCP feedback. Just a per-subscriber enum.
+- **Audio levels** - last reported level per SSRC. A single float.
+
+The entire hot path is: read header, look up SSRC in the in-memory routing table, copy the packet to each subscriber's send buffer. This is why SFU CPU is so low - it is essentially a packet router, not an application server.
 
 ### Simulcast layer switching
 
@@ -189,7 +216,7 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Mesh](./mesh.td)**
+- **[Mesh](../01-pure-p2p/mesh.td)**
   - Mesh is free but each client must upload n - 1 streams, which breaks at 3+ participants.
   - SFU collapses that to a single upload and enables per-subscriber simulcast, which mesh cannot do.
   - For 2 participants, mesh still wins on latency and cost since there is no server in the path.

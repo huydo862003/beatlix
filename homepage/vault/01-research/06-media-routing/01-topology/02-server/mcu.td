@@ -8,7 +8,7 @@ An **MCU (Multipoint Control Unit)** is a server that decodes all incoming strea
 ## Context
 
 - Before [SFU](./sfu.td) became viable, MCU was the standard server-mediated topology for group calls.
-- Both SFU and MCU solve the same problem as [Mesh](./mesh.td): reducing each client's upload to one stream.
+- Both SFU and MCU solve the same problem as [Mesh](../01-pure-p2p/mesh.td): reducing each client's upload to one stream.
 - The difference is what the server does with the streams it receives:
   - **SFU** forwards packets untouched. Each client decodes n - 1 streams.
   - **MCU** decodes all streams, composites a single layout, re-encodes, and sends one stream. Each client decodes exactly **one stream**.
@@ -149,7 +149,7 @@ Google Meet uses this pattern: SFU for live calls, MCU-style mixing for the reco
 
 **vs other topologies:**
 
-- **[Mesh](./mesh.td)**
+- **[Mesh](../01-pure-p2p/mesh.td)**
   - In mesh, each client downloads n - 1 separate streams.
   - MCU reduces that to one stream, but at the cost of server CPU and 250-500 ms of encode latency.
   - For small sessions on fast connections, mesh is simpler since it avoids all server costs entirely.

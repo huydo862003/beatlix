@@ -9,7 +9,7 @@ A **hybrid topology** uses **P2P for small sessions** and transparently upgrades
 
 - An [SFU](./sfu.td) has a fixed operational cost regardless of session size.
 - For a **1:1 call** - the most common session type in most consumer products - that server cost buys nothing. Two peers can connect directly with lower latency and no media server egress.
-- [Mesh](./mesh.td) is perfect for 1:1 but has no built-in upgrade path when the group grows.
+- [Mesh](../01-pure-p2p/mesh.td) is perfect for 1:1 but has no built-in upgrade path when the group grows.
 - Hybrid combines the two: **P2P when it is cheap, SFU when it is needed**.
 - Jitsi Meet is the canonical example. The pattern has become standard for self-hosted and open-source WebRTC deployments in 2026.
 
@@ -23,6 +23,7 @@ The core idea: **pay for server infrastructure only when it is actually needed**
 - The switch is **invisible to the application layer** - same signaling plane, same client API.
 
 The tradeoff is **complexity at the boundary**:
+
 - The signaling layer must handle two completely different connection models.
 - The P2P-to-SFU transition involves a full renegotiation round (1-3 seconds, possible media gap).
 - Edge-case bugs at the boundary (timing issues, race conditions) are common.
@@ -55,7 +56,7 @@ sequenceDiagram
     Note over A,B: direct P2P - no server in media path
 ```
 
-This is identical to the [Mesh](./mesh.td) flow for 2 peers. The session uses zero server bandwidth.
+This is identical to the [Mesh](../01-pure-p2p/mesh.td) flow for 2 peers. The session uses zero server bandwidth.
 
 ### Third peer joins - upgrade to SFU
 
@@ -153,10 +154,12 @@ sequenceDiagram
 - **Signaling complexity**: the signaling layer must handle two completely different connection models and the transition between them.
 - **Upgrade disruption**: the renegotiation when upgrading from P2P to SFU takes **1-3 seconds** and can cause a brief media gap.
 - **Bugs at the boundary**: the P2P-to-SFU transition is a common source of edge-case bugs:
+
   - Timing issues.
   - Race conditions.
   - Partial renegotiation failures.
 - **No downgrade guarantee**: most implementations do not downgrade back to P2P when the group shrinks.
+
   - If two people are left in a room that was previously larger, they stay on the SFU.
 - **Not useful if most sessions are large**: if sessions are predominantly groups of 5+, the P2P leg is rarely reached and the added complexity is not worth it.
 
@@ -168,25 +171,31 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Mesh](./mesh.td)**
+- **[Mesh](../01-pure-p2p/mesh.td)**
+
   - Hybrid is essentially mesh for 1:1, but with a built-in upgrade path to SFU when the group grows.
   - Pure mesh has no such mechanism, so if the group grows beyond 2 you are stuck renegotiating everything manually.
   - For any product where group size can vary, hybrid is strictly better.
 - **[SFU](./sfu.td)**
+
   - SFU always incurs media server cost, even for 1:1 calls where a direct connection would be cheaper.
   - Hybrid saves meaningful egress when 1:1 calls make up a large portion of traffic.
   - But if most sessions are 3+ participants, the added signaling complexity of hybrid is not worth the savings.
 - **[MCU](./mcu.td)**
+
   - Not really relevant to the hybrid pattern.
   - Hybrid is about connection topology for interactive calls; MCU is about mixing for pipeline use cases like recording.
 - **[Cascaded SFU](./cascaded-sfu.td)**
+
   - Hybrid optimizes for the small end of the spectrum (saving cost on 1:1).
   - Cascaded SFU optimizes for the large end (100+ participants, multiple regions).
   - For products spanning both, they coexist:
+
     - P2P for 1:1
     - single SFU for medium groups
     - cascaded SFU for large rooms
 - **[MoQ](./moq.td)**
+
   - Different problem spaces entirely.
   - Hybrid is an optimization for interactive calls.
   - MoQ targets large-scale one-to-many broadcast.

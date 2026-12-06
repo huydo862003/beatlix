@@ -54,9 +54,19 @@ The three dimensions pulled against each other are:
 
 ## When to use what
 
-- **[Mesh](./mesh.td)**: 1:1 calls, or small groups (up to ~4) on fast connections with no server budget.
-- **[SFU](./sfu.td)**: the default for any real-time group call. Start here.
-- **[MCU](./mcu.td)**: recording pipelines, PSTN/SIP interop, webinar broadcast outputs. Not for live interactive calls.
-- **[Cascaded SFU](./cascaded-sfu.td)**: when a single SFU hits capacity or geographic limits. Scale by adding nodes.
-- **[Hybrid P2P + SFU](./hybrid-p2p-sfu.td)**: when most sessions are 1:1 and server cost matters. Jitsi Meet pattern.
-- **[MoQ](./moq.td)**: large-scale live broadcast (thousands+ viewers). Not for interactive calls. Not production-ready for general use as of 2026.
+### [Pure P2P](./01-pure-p2p/index.td)
+
+- **[Mesh](./01-pure-p2p/mesh.td)**: 1:1 calls, or small groups (up to ~4) on fast connections with no server budget.
+- **[Tree overlay](./01-pure-p2p/tree.td)**: larger P2P groups where latency matters and churn is low. Fragile when internal peers leave.
+- **[Multi-tree](./01-pure-p2p/multi-tree.td)**: fixes tree's freeloader problem by splitting the stream across multiple trees. More resilient but complex.
+- **[Gossip](./01-pure-p2p/gossip.td)**: high-churn environments where resilience matters more than latency. BitTorrent-style chunk exchange.
+- **[Hybrid tree + gossip](./01-pure-p2p/hybrid-tree-gossip.td)**: tree for fast delivery, gossip for repair. Best of both when complexity is acceptable.
+- **[Peer-assisted CDN](./01-pure-p2p/peer-assisted-cdn.td)**: reduce CDN egress by having viewers seed chunks to each other. CDN is fallback. For large live events where cost matters.
+
+### [Server-Mediated](./02-server/index.td)
+
+- **[SFU](./02-server/sfu.td)**: the default for any real-time group call. Start here.
+- **[MCU](./02-server/mcu.td)**: recording pipelines, PSTN/SIP interop, webinar broadcast outputs. Not for live interactive calls.
+- **[Cascaded SFU](./02-server/cascaded-sfu.td)**: when a single SFU hits capacity or geographic limits. Scale by adding nodes.
+- **[Hybrid P2P + SFU](./02-server/hybrid-p2p-sfu.td)**: when most sessions are 1:1 and server cost matters. Jitsi Meet pattern.
+- **[MoQ](./02-server/moq.td)**: large-scale live broadcast (thousands+ viewers). Not for interactive calls. Not production-ready for general use as of 2026.

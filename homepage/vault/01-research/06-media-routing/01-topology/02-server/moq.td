@@ -191,7 +191,7 @@ Not suitable for group calls, conferencing, or anything requiring bidirectional 
 
 **vs other topologies:**
 
-- **[Mesh](./mesh.td)**
+- **[Mesh](../01-pure-p2p/mesh.td)**
   - Entirely different problem spaces, no overlap.
 - **[SFU](./sfu.td)**
   - SFU connects to every subscriber directly with O(subscribers) egress and supports bidirectional media.

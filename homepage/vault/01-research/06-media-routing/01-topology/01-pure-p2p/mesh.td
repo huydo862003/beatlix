@@ -10,7 +10,7 @@ _icon: icon.megaphone
 - In a group call, each participant needs to receive media from every other participant.
 - **Mesh** is the simplest answer: every peer connects directly to every other peer.
 - It is the only topology that requires **no media server** at all.
-- Every other topology ([SFU](./sfu.td), [MCU](./mcu.td), [Cascaded SFU](./cascaded-sfu.td), [Hybrid](./hybrid-p2p-sfu.td), [MoQ](./moq.td)) exists because mesh breaks down at scale.
+- Every other topology ([SFU](../02-server/sfu.td), [MCU](../02-server/mcu.td), [Cascaded SFU](../02-server/cascaded-sfu.td), [Hybrid](../02-server/hybrid-p2p-sfu.td), [MoQ](../02-server/moq.td)) exists because mesh breaks down at scale.
 
 ## Motivation & Idea
 
@@ -162,23 +162,23 @@ Beyond 4 participants, upload cost and connection overhead reliably exceed what 
 
 **vs other topologies:**
 
-- **[SFU](./sfu.td)**
+- **[SFU](../02-server/sfu.td)**
   - SFU costs a media server, mesh costs nothing.
   - For 2 participants, mesh wins on latency and cost.
   - For 3+, SFU's single upload stream wins because mesh forces each client to upload n - 1 copies.
   - SFU also enables per-subscriber simulcast, which mesh simply cannot do.
-- **[MCU](./mcu.td)**
+- **[MCU](../02-server/mcu.td)**
   - MCU adds a full decode/mix/encode cycle on top of the server cost.
   - Mesh is simpler for small sessions where everyone has fast connections.
   - MCU only makes sense where a single mixed output is required downstream (recording, PSTN).
-- **[Cascaded SFU](./cascaded-sfu.td)**
+- **[Cascaded SFU](../02-server/cascaded-sfu.td)**
   - At 2-4 participants, mesh is simpler and cheaper since there is no server to manage.
   - Beyond that, cascaded SFU scales horizontally where mesh collapses under O(n^2) connections.
-- **[Hybrid](./hybrid-p2p-sfu.td)**
+- **[Hybrid](../02-server/hybrid-p2p-sfu.td)**
   - Hybrid is essentially mesh for 1:1, but with a built-in upgrade path to SFU when a third participant joins.
   - Pure mesh has no such upgrade path, so if the group grows, all connections must be renegotiated manually.
   - For any product where group size can vary, hybrid is strictly better.
-- **[MoQ](./moq.td)**
+- **[MoQ](../02-server/moq.td)**
   - Entirely different problem spaces.
   - Mesh is for interactive two-way calls between a handful of people.
   - MoQ targets one-to-many broadcast at massive scale.
