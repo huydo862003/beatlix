@@ -7,8 +7,8 @@ An **MCU (Multipoint Control Unit)** is a server that decodes all incoming strea
 
 ## Context
 
-- Before [SFU](./sfu.td) became viable, MCU was the standard server-mediated topology for group calls.
-- Both SFU and MCU solve the same problem as [Mesh](../01-pure-p2p/mesh.td): reducing each client's upload to one stream.
+- Before [SFU](./01-sfu.td) became viable, MCU was the standard server-mediated topology for group calls.
+- Both SFU and MCU solve the same problem as [Mesh](../01-pure-p2p/01-mesh.td): reducing each client's upload to one stream.
 - The difference is what the server does with the streams it receives:
   - **SFU** forwards packets untouched. Each client decodes n - 1 streams.
   - **MCU** decodes all streams, composites a single layout, re-encodes, and sends one stream. Each client decodes exactly **one stream**.
@@ -149,23 +149,23 @@ Google Meet uses this pattern: SFU for live calls, MCU-style mixing for the reco
 
 **vs other topologies:**
 
-- **[Mesh](../01-pure-p2p/mesh.td)**
+- **[Mesh](../01-pure-p2p/01-mesh.td)**
   - In mesh, each client downloads n - 1 separate streams.
   - MCU reduces that to one stream, but at the cost of server CPU and 250-500 ms of encode latency.
   - For small sessions on fast connections, mesh is simpler since it avoids all server costs entirely.
-- **[SFU](./sfu.td)**
+- **[SFU](./01-sfu.td)**
   - SFU has lower server CPU, lower latency, and lets each client control its own layout.
   - MCU only wins where a single mixed output is actually needed (recording pipelines, PSTN gateways).
   - For live interactive calls, SFU is the right choice because the encode latency MCU adds is noticeable.
-- **[Cascaded SFU](./cascaded-sfu.td)**
+- **[Cascaded SFU](./03-cascaded-sfu.td)**
   - These solve different problems and are not really alternatives.
   - Cascaded SFU scales forwarding across nodes; MCU changes what the server does with the streams.
   - In practice they coexist: cascaded SFU for the live path, MCU-style mixing in a recording sidecar.
-- **[Hybrid](./hybrid-p2p-sfu.td)**
+- **[Hybrid](./04-hybrid-p2p-sfu.td)**
   - Hybrid is about connection topology for interactive calls.
   - MCU is about mixing for pipeline use cases like recording and broadcast.
   - They operate in different contexts and do not compete.
-- **[MoQ](./moq.td)**
+- **[MoQ](./05-moq.td)**
   - MoQ relays individual tracks without mixing them, while MCU produces a single composite.
   - For broadcast at scale, MoQ is the direction the industry is heading.
   - MCU-style mixing may survive as an ingestion step that feeds a MoQ origin with a pre-mixed stream.

@@ -7,13 +7,13 @@ A **Selective Forwarding Unit (SFU)** is a server that sits in the media path an
 
 ## Context
 
-- [Mesh](../01-pure-p2p/mesh.td) requires each client to upload n - 1 streams, which breaks down beyond 4 participants.
+- [Mesh](../01-pure-p2p/01-mesh.td) requires each client to upload n - 1 streams, which breaks down beyond 4 participants.
 - SFU solves this by introducing a server that **collapses each client's upload to a single stream** while handling all fan-out.
 - SFU is the **dominant topology for real-time group calls** in production today.
 - It is the baseline all other server-mediated topologies are compared against:
-  - [MCU](./mcu.td) trades server CPU for lower client download cost.
-  - [Cascaded SFU](./cascaded-sfu.td) trades operational complexity for geographic scale.
-  - [Hybrid](./hybrid-p2p-sfu.td) trades signaling complexity for cost savings on small sessions.
+  - [MCU](./02-mcu.td) trades server CPU for lower client download cost.
+  - [Cascaded SFU](./03-cascaded-sfu.td) trades operational complexity for geographic scale.
+  - [Hybrid](./04-hybrid-p2p-sfu.td) trades signaling complexity for cost savings on small sessions.
 
 ## Motivation & Idea
 
@@ -216,23 +216,23 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Mesh](../01-pure-p2p/mesh.td)**
+- **[Mesh](../01-pure-p2p/01-mesh.td)**
   - Mesh is free but each client must upload n - 1 streams, which breaks at 3+ participants.
   - SFU collapses that to a single upload and enables per-subscriber simulcast, which mesh cannot do.
   - For 2 participants, mesh still wins on latency and cost since there is no server in the path.
-- **[MCU](./mcu.td)**
+- **[MCU](./02-mcu.td)**
   - SFU has lower server CPU and lower latency because it never decodes or re-encodes.
   - MCU wins only where a single mixed output is required (recording pipelines, PSTN gateways).
   - MCU can also do codec translation (e.g. VP8 to H.264), which SFU cannot since it forwards packets as-is.
-- **[Cascaded SFU](./cascaded-sfu.td)**
+- **[Cascaded SFU](./03-cascaded-sfu.td)**
   - A single SFU is simpler and cheaper for small-to-medium deployments.
   - When you hit the limits (bandwidth ceiling, geographic latency, connection count), cascade by adding nodes.
   - Start with one SFU and migrate to cascaded when you need it.
-- **[Hybrid](./hybrid-p2p-sfu.td)**
+- **[Hybrid](./04-hybrid-p2p-sfu.td)**
   - SFU always incurs media server cost, even for 1:1 calls where a direct connection would be better.
   - Hybrid avoids that cost by using P2P for small sessions and upgrading to SFU when the group grows.
   - Worth it only if 1:1 calls are a significant portion of traffic, otherwise the signaling complexity is not justified.
-- **[MoQ](./moq.td)**
+- **[MoQ](./05-moq.td)**
   - SFU is for interactive group calls where everyone talks to everyone.
   - MoQ is for one-to-many broadcast at massive scale, using relay fan-out instead of per-subscriber connections.
   - Not yet viable for two-way interactive sessions.

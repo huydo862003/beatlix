@@ -56,17 +56,18 @@ The three dimensions pulled against each other are:
 
 ### [Pure P2P](./01-pure-p2p/index.td)
 
-- **[Mesh](./01-pure-p2p/mesh.td)**: 1:1 calls, or small groups (up to ~4) on fast connections with no server budget.
-- **[Tree overlay](./01-pure-p2p/tree.td)**: larger P2P groups where latency matters and churn is low. Fragile when internal peers leave.
-- **[Multi-tree](./01-pure-p2p/multi-tree.td)**: fixes tree's freeloader problem by splitting the stream across multiple trees. More resilient but complex.
-- **[Gossip](./01-pure-p2p/gossip.td)**: high-churn environments where resilience matters more than latency. BitTorrent-style chunk exchange.
-- **[Hybrid tree + gossip](./01-pure-p2p/hybrid-tree-gossip.td)**: tree for fast delivery, gossip for repair. Best of both when complexity is acceptable.
-- **[Peer-assisted CDN](./01-pure-p2p/peer-assisted-cdn.td)**: reduce CDN egress by having viewers seed chunks to each other. CDN is fallback. For large live events where cost matters.
+- **[Mesh](./01-pure-p2p/01-mesh.td)**: 1:1 calls, or small groups (up to ~4) on fast connections with no server budget.
+- **[Tree overlay](./01-pure-p2p/02-tree.td)**: larger P2P groups where latency matters and churn is low. Fragile when internal peers leave.
+- **[Multi-tree](./01-pure-p2p/03-multi-tree.td)**: fixes tree's freeloader problem by splitting the stream across multiple trees. More resilient but complex.
+- **[Gossip](./01-pure-p2p/05-gossip/index.td)**: high-churn environments where resilience matters more than latency. BitTorrent-style chunk exchange.
+- **[Hybrid tree + gossip](./01-pure-p2p/06-hybrid-tree-gossip.td)**: tree for fast delivery, gossip for repair. Best of both when complexity is acceptable.
+- **[Multi-parent / DAG](./01-pure-p2p/04-multi-parent-dag.td)**: each peer receives from multiple parents. Resilient to parent failure but high coordination overhead. Academic.
+- **[Peer-assisted CDN](./01-pure-p2p/07-peer-assisted-cdn.td)**: reduce CDN egress by having viewers seed chunks to each other. CDN is fallback. For large live events where cost matters.
 
 ### [Server-Mediated](./02-server/index.td)
 
-- **[SFU](./02-server/sfu.td)**: the default for any real-time group call. Start here.
-- **[MCU](./02-server/mcu.td)**: recording pipelines, PSTN/SIP interop, webinar broadcast outputs. Not for live interactive calls.
-- **[Cascaded SFU](./02-server/cascaded-sfu.td)**: when a single SFU hits capacity or geographic limits. Scale by adding nodes.
-- **[Hybrid P2P + SFU](./02-server/hybrid-p2p-sfu.td)**: when most sessions are 1:1 and server cost matters. Jitsi Meet pattern.
-- **[MoQ](./02-server/moq.td)**: large-scale live broadcast (thousands+ viewers). Not for interactive calls. Not production-ready for general use as of 2026.
+- **[SFU](./02-server/01-sfu.td)**: the default for any real-time group call. Start here.
+- **[MCU](./02-server/02-mcu.td)**: recording pipelines, PSTN/SIP interop, webinar broadcast outputs. Not for live interactive calls.
+- **[Cascaded SFU](./02-server/03-cascaded-sfu.td)**: when a single SFU hits capacity or geographic limits. Scale by adding nodes.
+- **[Hybrid P2P + SFU](./02-server/04-hybrid-p2p-sfu.td)**: when most sessions are 1:1 and server cost matters. Jitsi Meet pattern.
+- **[MoQ](./02-server/05-moq.td)**: large-scale live broadcast (thousands+ viewers). Not for interactive calls. Not production-ready for general use as of 2026.

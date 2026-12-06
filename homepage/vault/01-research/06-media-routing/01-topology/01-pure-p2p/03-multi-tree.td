@@ -7,7 +7,7 @@ _icon: icon.tree
 
 ## Context
 
-- A single [tree overlay](./tree.td) has two problems: leaf peers contribute no upload, and losing an internal peer disconnects an entire subtree.
+- A single [tree overlay](./02-tree.td) has two problems: leaf peers contribute no upload, and losing an internal peer disconnects an entire subtree.
 - Multi-tree addresses both by running several trees in parallel.
 - The stream is split into **substreams** (e.g. using Multiple Description Coding or layered coding). Each substream flows through a different tree.
 - SplitStream (2003) is the canonical academic example.
@@ -98,18 +98,18 @@ Multi-tree is rarely used in production today. The complexity of managing multip
 
 **vs other topologies:**
 
-- **[Tree overlay](./tree.td)**
+- **[Tree overlay](./02-tree.td)**
 
   - Multi-tree fixes single tree's freeloader problem and partial failure resilience.
   - But adds significant complexity in tree construction and maintenance.
-- **[Gossip](./gossip.td)**
+- **[Gossip](./05-gossip/index.td)**
 
   - Gossip is simpler to implement and handles churn better since there is no fixed structure to break.
   - Multi-tree has lower latency and less data duplication, but is harder to manage.
-- **[Mesh](./mesh.td)**
+- **[Mesh](./01-mesh.td)**
 
   - Mesh is simpler for small groups. Multi-tree is more bandwidth-efficient for large groups.
-- **[SFU](../02-server/sfu.td)**
+- **[SFU](../02-server/01-sfu.td)**
 
   - SFU eliminates all the peer relay complexity by moving it to the server.
   - Multi-tree avoids server cost but requires peers to relay reliably, which is hard on consumer connections.

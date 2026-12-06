@@ -7,8 +7,8 @@ _icon: icon.tree
 
 ## Context
 
-- [Tree overlays](./tree.td) deliver data with low latency but break when internal peers leave.
-- [Gossip](./gossip.td) is resilient to peer departures but has higher latency due to the pull round-trip.
+- [Tree overlays](./02-tree.td) deliver data with low latency but break when internal peers leave.
+- [Gossip](./05-gossip/index.td) is resilient to peer departures but has higher latency due to the pull round-trip.
 - The hybrid approach combines both: use the tree for the **fast path** and gossip for the **repair path**.
 - This gets you tree-level latency in the common case, with gossip-level resilience when things break.
 
@@ -16,7 +16,7 @@ _icon: icon.tree
 
 The core idea: **the tree delivers fast, the gossip mesh patches holes**.
 
-- A distribution tree is constructed from the source, same as in a [tree overlay](./tree.td). Data is pushed down the tree with low latency.
+- A distribution tree is constructed from the source, same as in a [tree overlay](./02-tree.td). Data is pushed down the tree with low latency.
 - In parallel, every peer maintains a set of gossip neighbors (peers not in its tree path).
 - When a chunk arrives via the tree, the peer plays it immediately.
 - When a chunk **does not** arrive (parent left, network issue, congestion), the peer requests it from its gossip neighbors as a fallback.
@@ -115,19 +115,19 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Tree overlay](./tree.td)**
+- **[Tree overlay](./02-tree.td)**
 
   - Same latency in the normal case, but much better resilience when peers leave.
   - The gossip layer is the insurance policy that makes tree overlays viable in practice.
-- **[Gossip](./gossip.td)**
+- **[Gossip](./05-gossip/index.td)**
 
   - Lower latency than pure gossip in the normal case since the tree provides a fast primary path.
   - Falls back to gossip-level latency only during failures, which is an acceptable tradeoff.
-- **[Multi-tree](./multi-tree.td)**
+- **[Multi-tree](./03-multi-tree.td)**
 
   - Multi-tree achieves partial failure resilience by splitting across trees. Hybrid tree+gossip achieves it by layering a repair mesh on top of a single tree.
   - Multi-tree is more complex to construct; hybrid is more complex to operate (two overlays).
-- **[Peer-assisted CDN](./peer-assisted-cdn.td)**
+- **[Peer-assisted CDN](./07-peer-assisted-cdn.td)**
 
   - Peer-assisted CDN replaces the gossip repair layer with a CDN fallback, which guarantees delivery but costs money.
   - Hybrid tree+gossip is fully P2P with no infrastructure cost.

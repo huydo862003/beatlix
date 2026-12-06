@@ -1,13 +1,15 @@
 ---
 _label: "Gossip (Epidemic Mesh)"
-_icon: icon.megaphone
+_icon: icon.folder
 ---
+
+[[directory-index]]
 
 **Gossip** (also called epidemic or swarming) is a topology with no fixed structure. Peers randomly exchange data chunks with their neighbors. Like an infectious disease spreading through a population, data eventually reaches everyone.
 
 ## Context
 
-- [Tree overlays](./tree.td) are efficient but fragile - one peer leaving can disconnect an entire subtree.
+- [Tree overlays](../02-tree.td) are efficient but fragile - one peer leaving can disconnect an entire subtree.
 - Gossip eliminates this fragility by removing the fixed structure entirely.
 - Each peer maintains a set of neighbors and exchanges chunks with them. If one neighbor leaves, the peer still has others.
 - This is the approach used in BitTorrent-style systems. For media streaming, it trades some latency for high resilience.
@@ -115,28 +117,27 @@ sequenceDiagram
 **Suitable for:**
 
 - **High-churn environments** where peers join and leave frequently, making tree overlays impractical.
-- **Large-scale streaming** where resilience matters more than minimal latency.
-- **File distribution and VoD** (BitTorrent-style) where playback deadlines are relaxed.
+- **Large-scale live streaming** where resilience matters more than minimal latency (10-60 seconds of delay from live is acceptable).
 
 **vs other topologies:**
 
-- **[Tree overlay](./tree.td)**
+- **[Tree overlay](../02-tree.td)**
 
   - Tree has lower latency (one hop from parent) and no data duplication.
   - Gossip is far more resilient to peer departures since there is no structure to break.
   - For live streaming with strict latency requirements, tree is better if churn is low.
-- **[Multi-tree](./multi-tree.td)**
+- **[Multi-tree](../03-multi-tree.td)**
 
   - Multi-tree gets some of gossip's resilience (partial failure only breaks one substream) while keeping tree-level latency.
   - Gossip is simpler to implement but has higher latency and control overhead.
-- **[Mesh](./mesh.td)**
+- **[Mesh](../01-mesh.td)**
 
   - WebRTC mesh connects every peer to every other peer with full streams. Gossip connects peers to a subset of neighbors and exchanges chunks.
   - Mesh is for interactive calls (everyone sees everyone). Gossip is for media distribution (everyone gets the same stream).
-- **[SFU](../02-server/sfu.td)**
+- **[SFU](../../02-server/01-sfu.td)**
 
   - SFU centralizes all forwarding on the server, eliminating the need for peer-to-peer chunk exchange.
   - Gossip avoids server cost but adds latency and complexity on the client side.
-- **[Peer-assisted CDN](./peer-assisted-cdn.td)**
+- **[Peer-assisted CDN](../07-peer-assisted-cdn.td)**
 
   - Peer-assisted CDN is essentially gossip with a CDN fallback. The CDN ensures playback deadlines are met even when peer exchange is slow.

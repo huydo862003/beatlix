@@ -7,10 +7,10 @@ A **tree overlay** organizes peers into a single distribution tree rooted at the
 
 ## Context
 
-- [Mesh](./mesh.td) requires each peer to upload to every other peer, which is O(n) uploads per client.
+- [Mesh](./01-mesh.td) requires each peer to upload to every other peer, which is O(n) uploads per client.
 - A tree reduces this: each peer uploads to a **fixed number of children** (its fan-out), typically 2-4.
 - This is essentially **application-layer multicast** - replicating what IP multicast does at the network layer, but built on top of unicast connections between peers.
-- MoQ's [relay tree](../02-server/moq.td) is a managed, infrastructure-operated version of this same idea.
+- MoQ's [relay tree](../02-server/05-moq.td) is a managed, infrastructure-operated version of this same idea.
 
 ## Motivation & Idea
 
@@ -21,11 +21,45 @@ The core idea: **each peer relays the stream to a small number of children, not 
 - After log_k(n) hops, every peer in the tree has the stream.
 - Each peer only uploads **once per child**, not once per participant. Upload cost is O(k) per peer regardless of session size.
 
-The tradeoff is **fragility**:
+The tradeoffs:
 
-- If an internal peer leaves or crashes, every peer in its subtree is disconnected until the tree repairs itself.
-- Repair requires re-attaching orphaned peers to new parents, which takes time and causes a media gap.
-- Leaf peers contribute nothing - they consume bandwidth without uploading to anyone.
+- **Fragility**: if an internal peer leaves or crashes, every peer in its subtree is disconnected until the tree repairs itself. Repair requires re-attaching orphaned peers to new parents, which takes time and causes a media gap.
+- **Hop latency**: a peer at depth d in the tree experiences d x (hop RTT) of latency from the source. In mesh or SFU, every peer is one hop away. In a tree, deeper peers see proportionally more delay. This is fundamentally different from router hops on the internet - see the note below.
+- **Freeloading leaves**: leaf peers consume bandwidth without uploading to anyone. In a tree with fan-out k, roughly (k-1)/k of all peers are leaves.
+
+::: details What addresses these tradeoffs
+- **Fragility** is addressed by [multi-tree](./03-multi-tree.td) (only one substream breaks), [hybrid tree+gossip](./06-hybrid-tree-gossip.td) (gossip repairs gaps), and [peer-assisted CDN](./07-peer-assisted-cdn.td) (CDN guarantees delivery).
+- **Freeloading** is addressed by [multi-tree](./03-multi-tree.td) - every peer is an internal node in at least one tree.
+- **Hop latency** has no clean P2P fix. Mitigations include:
+  - **Wider fan-out** (larger k) reduces tree depth but increases per-peer upload. It is a knob, not a solution.
+  - **Locality-aware tree construction** places geographically close peers together so each hop has low RTT. Reduces per-hop cost but not hop count.
+  - **[Multi-parent / DAG overlay](./04-multi-parent-dag.td)** gives each peer multiple parents instead of one. The peer plays whichever parent delivers first, effectively reducing depth. Used in academic systems like Chainsaw and mTreebone, but rarely adopted in production because the coordination overhead (tracking multiple parents, deduplicating chunks, handling partial deliveries) outweighs the latency savings.
+  - In practice, **production systems solve this by using a server** ([SFU](../02-server/01-sfu.td)) where every peer is exactly one hop away. This is ultimately why tree overlays lost to SFU for interactive media.
+:::
+
+::: details Why overlay hops are not like router hops
+Media already traverses many router hops on the internet, so it seems like adding a few overlay hops should not matter much. But overlay hops and router hops are fundamentally different:
+
+**Router hop** (~microseconds):
+- Dedicated ASIC reads the IP header and forwards the packet in hardware. No OS, no application, no CPU.
+- Many routers use **cut-through switching** - they start forwarding before the full packet has even arrived.
+- The packet never leaves the data plane.
+
+**Overlay hop** (~tens of milliseconds minimum):
+- Packet arrives at the peer's NIC, travels through the **OS kernel network stack** (interrupt, socket buffer, context switch).
+- Delivered to the **userspace application** (another context switch).
+- Application reads the data, checks buffer maps, runs scheduling logic, decides who to forward to.
+- Application writes data back to a socket (back through the kernel, another context switch).
+- Out through the NIC to the next peer.
+
+That is at minimum 4 context switches and a full application-layer processing round per hop. On consumer hardware with asymmetric upload (slow outbound), shared bandwidth (other apps), CPU contention (browser, OS), and GC pauses (if the app is JS/Java).
+
+And the forwarding unit is different. Routers forward individual **IP packets** (~1500 bytes) mid-flight. Overlay peers forward **chunks** (200 ms to 1 second of video). The peer must receive the **entire chunk** before forwarding (store-and-forward), adding chunk-duration latency per hop.
+
+Could you optimize overlay hops to be router-fast? You would need kernel-bypass networking (DPDK, io_uring), packet-granularity forwarding, and dedicated hardware with provisioned bandwidth. But at that point you have built an [SFU](../02-server/01-sfu.td) or a [MoQ relay](../02-server/05-moq.td) - a dedicated forwarding server. The P2P cost advantage disappears because you are running infrastructure.
+
+The gap between overlay hops and router hops is structural, not an optimization problem. A consumer device running application code cannot forward like a hardware router.
+:::
 
 ## Flows
 
@@ -117,6 +151,7 @@ sequenceDiagram
 - **Uneven load**: peers near the root carry more relay burden than peers near the leaves.
 - **Repair latency**: re-attaching orphaned subtrees takes time, causing media gaps.
 - **Single path**: each peer has exactly one source of data. If that path is congested or slow, there is no alternative.
+- **Hop latency accumulates with depth**: a peer at depth d in the tree experiences d x (hop RTT) of latency from the source. In mesh or SFU, every peer is one hop away. In a tree with fan-out 3 and 1000 peers, the deepest leaves are ~6 hops from the source.
 
 **Suitable for:**
 
@@ -126,21 +161,21 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Mesh](./mesh.td)**
+- **[Mesh](./01-mesh.td)**
 
   - Mesh has every peer connected to every other peer, so losing one peer does not disconnect anyone.
   - Tree is more bandwidth-efficient (O(k) upload vs O(n)) but far more fragile.
   - Mesh works for small groups; tree works for larger groups but needs churn protection.
-- **[Gossip](./gossip.td)**
+- **[Gossip](./05-gossip/index.td)**
 
   - Gossip has no fixed structure, so it is resilient to peer departures but has higher latency and control overhead.
   - Tree has lower latency and no data duplication, but breaks when peers leave.
   - Hybrid approaches (tree + gossip) combine the strengths of both.
-- **[Multi-tree](./multi-tree.td)**
+- **[Multi-tree](./03-multi-tree.td)**
 
   - Multi-tree distributes the relay burden more evenly and tolerates individual tree failures.
   - Single tree is simpler but more fragile.
-- **[SFU](../02-server/sfu.td)**
+- **[SFU](../02-server/01-sfu.td)**
 
   - SFU moves the relay burden to the server, eliminating peer fragility entirely.
   - Tree overlay avoids server cost but requires peers to relay, which is unreliable on consumer connections.

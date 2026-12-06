@@ -7,7 +7,7 @@ A **cascaded SFU** replaces the single media server with a **mesh of SFU nodes**
 
 ## Context
 
-- A single [SFU](./sfu.td) works well for small-to-medium sessions in one geographic region.
+- A single [SFU](./01-sfu.td) works well for small-to-medium sessions in one geographic region.
 - It eventually hits a ceiling:
 
   - **Bandwidth egress**: one server has finite outbound bandwidth.
@@ -160,21 +160,21 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Mesh](../01-pure-p2p/mesh.td)**
+- **[Mesh](../01-pure-p2p/01-mesh.td)**
 
   - Mesh has zero server cost but collapses above ~4 participants.
   - Cascaded SFU scales to thousands with no client-side change at all.
-- **[SFU](./sfu.td)**
+- **[SFU](./01-sfu.td)**
 
   - A single SFU is simpler and cheaper when it fits within one server's capacity.
   - Cascaded SFU adds operational complexity (node coordination, routing tables, health checks) but removes the single-server ceiling.
   - The natural path is to start with a single SFU and migrate to cascaded when you hit bandwidth, connection, or geographic limits.
-- **[MCU](./mcu.td)**
+- **[MCU](./02-mcu.td)**
 
   - These solve different problems and are not really alternatives.
   - Cascaded SFU scales how streams are forwarded; MCU changes what happens to the streams (decode/mix/encode).
   - In practice they coexist: cascaded SFU handles the live call path, MCU-style mixing runs as a recording sidecar.
-- **[Hybrid](./hybrid-p2p-sfu.td)**
+- **[Hybrid](./04-hybrid-p2p-sfu.td)**
 
   - Hybrid optimizes for the small end of the spectrum (saving server cost on 1:1 calls).
   - Cascaded SFU optimizes for the large end (100+ participants, multiple regions).
@@ -183,7 +183,7 @@ sequenceDiagram
     - P2P for 1:1
     - single SFU for medium groups
     - cascaded SFU for large rooms
-- **[MoQ](./moq.td)**
+- **[MoQ](./05-moq.td)**
 
   - Cascaded SFU is the WebRTC-era answer to the same fan-out problem that MoQ addresses at the protocol level.
   - Cascaded SFU works today with existing WebRTC clients and battle-tested tooling.

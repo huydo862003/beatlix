@@ -8,7 +8,7 @@ A **peer-assisted CDN** combines a traditional CDN with P2P chunk exchange. View
 ## Context
 
 - A pure CDN (HLS/DASH) handles scale but all egress comes from the CDN's edge servers. At large scale, that egress cost is significant.
-- Pure P2P ([gossip](./gossip.td), [tree](./tree.td)) eliminates server egress but cannot guarantee playback deadlines because peer availability is unpredictable.
+- Pure P2P ([gossip](./05-gossip/index.td), [tree](./02-tree.td)) eliminates server egress but cannot guarantee playback deadlines because peer availability is unpredictable.
 - Peer-assisted CDN sits in between: peers share what they can, the CDN fills what they cannot.
 - Peer5, Streamroot (now Lumen by Akamai), and PeerTube have used this approach.
 
@@ -125,20 +125,20 @@ Not suitable for interactive calls, conferencing, or anything requiring bidirect
 
 **vs other topologies:**
 
-- **[Gossip](./gossip.td)**
+- **[Gossip](./05-gossip/index.td)**
 
   - Peer-assisted CDN is essentially gossip chunk exchange with a CDN safety net.
   - Pure gossip has no fallback, so missed playback deadlines cause buffering. Peer-assisted CDN guarantees delivery via CDN.
-- **[Tree overlay](./tree.td)**
+- **[Tree overlay](./02-tree.td)**
 
   - Tree overlay pushes the full stream through peers. Peer-assisted CDN uses peers only as a supplement to CDN delivery.
   - Peer-assisted CDN is more practical because it does not depend on peer reliability for the primary path.
-- **[Hybrid tree + gossip](./hybrid-tree-gossip.td)**
+- **[Hybrid tree + gossip](./06-hybrid-tree-gossip.td)**
 
   - Both layer a repair mechanism on top of a primary path.
   - Hybrid tree+gossip is fully P2P (tree primary, gossip repair). Peer-assisted CDN uses CDN as primary, peers as supplement.
   - Peer-assisted CDN costs money (CDN) but guarantees delivery. Hybrid tree+gossip is free but cannot guarantee deadlines.
-- **[MoQ](../02-server/moq.td)**
+- **[MoQ](../02-server/05-moq.td)**
 
   - MoQ builds relay fan-out into the protocol with sub-second latency. Peer-assisted CDN bolts peer exchange onto existing CDN delivery.
   - MoQ is a protocol-level solution. Peer-assisted CDN is an operational optimization on top of HLS/DASH.

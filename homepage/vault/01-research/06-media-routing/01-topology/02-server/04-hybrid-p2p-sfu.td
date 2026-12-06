@@ -7,9 +7,9 @@ A **hybrid topology** uses **P2P for small sessions** and transparently upgrades
 
 ## Context
 
-- An [SFU](./sfu.td) has a fixed operational cost regardless of session size.
+- An [SFU](./01-sfu.td) has a fixed operational cost regardless of session size.
 - For a **1:1 call** - the most common session type in most consumer products - that server cost buys nothing. Two peers can connect directly with lower latency and no media server egress.
-- [Mesh](../01-pure-p2p/mesh.td) is perfect for 1:1 but has no built-in upgrade path when the group grows.
+- [Mesh](../01-pure-p2p/01-mesh.td) is perfect for 1:1 but has no built-in upgrade path when the group grows.
 - Hybrid combines the two: **P2P when it is cheap, SFU when it is needed**.
 - Jitsi Meet is the canonical example. The pattern has become standard for self-hosted and open-source WebRTC deployments in 2026.
 
@@ -56,7 +56,7 @@ sequenceDiagram
     Note over A,B: direct P2P - no server in media path
 ```
 
-This is identical to the [Mesh](../01-pure-p2p/mesh.td) flow for 2 peers. The session uses zero server bandwidth.
+This is identical to the [Mesh](../01-pure-p2p/01-mesh.td) flow for 2 peers. The session uses zero server bandwidth.
 
 ### Third peer joins - upgrade to SFU
 
@@ -105,7 +105,7 @@ sequenceDiagram
     Note over A,C: session now runs as standard SFU
 ```
 
-After the upgrade, the session behaves exactly like an [SFU](./sfu.td) session. All SFU features (simulcast, selective forwarding, etc.) are available.
+After the upgrade, the session behaves exactly like an [SFU](./01-sfu.td) session. All SFU features (simulcast, selective forwarding, etc.) are available.
 
 ### Downgrade back to P2P (optional)
 
@@ -171,21 +171,21 @@ sequenceDiagram
 
 **vs other topologies:**
 
-- **[Mesh](../01-pure-p2p/mesh.td)**
+- **[Mesh](../01-pure-p2p/01-mesh.td)**
 
   - Hybrid is essentially mesh for 1:1, but with a built-in upgrade path to SFU when the group grows.
   - Pure mesh has no such mechanism, so if the group grows beyond 2 you are stuck renegotiating everything manually.
   - For any product where group size can vary, hybrid is strictly better.
-- **[SFU](./sfu.td)**
+- **[SFU](./01-sfu.td)**
 
   - SFU always incurs media server cost, even for 1:1 calls where a direct connection would be cheaper.
   - Hybrid saves meaningful egress when 1:1 calls make up a large portion of traffic.
   - But if most sessions are 3+ participants, the added signaling complexity of hybrid is not worth the savings.
-- **[MCU](./mcu.td)**
+- **[MCU](./02-mcu.td)**
 
   - Not really relevant to the hybrid pattern.
   - Hybrid is about connection topology for interactive calls; MCU is about mixing for pipeline use cases like recording.
-- **[Cascaded SFU](./cascaded-sfu.td)**
+- **[Cascaded SFU](./03-cascaded-sfu.td)**
 
   - Hybrid optimizes for the small end of the spectrum (saving cost on 1:1).
   - Cascaded SFU optimizes for the large end (100+ participants, multiple regions).
@@ -194,7 +194,7 @@ sequenceDiagram
     - P2P for 1:1
     - single SFU for medium groups
     - cascaded SFU for large rooms
-- **[MoQ](./moq.td)**
+- **[MoQ](./05-moq.td)**
 
   - Different problem spaces entirely.
   - Hybrid is an optimization for interactive calls.

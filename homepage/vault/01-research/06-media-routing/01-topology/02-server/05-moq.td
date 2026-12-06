@@ -5,14 +5,14 @@ _icon: icon.radio
 
 **Media over QUIC (MoQ)** is an IETF protocol for live media delivery where intermediate relay nodes subscribe to a stream once and push it to their own downstream subscribers. It is designed for **one-to-many broadcast at massive scale** with low latency.
 
-MoQ is **not a replacement for WebRTC**. It does not handle two-way calls. It targets the problem that [SFU](./sfu.td) cannot solve: delivering a live stream to thousands or millions of passive viewers with sub-second latency.
+MoQ is **not a replacement for WebRTC**. It does not handle two-way calls. It targets the problem that [SFU](./01-sfu.td) cannot solve: delivering a live stream to thousands or millions of passive viewers with sub-second latency.
 
 ## Context
 
-- [SFU](./sfu.td) maintains a **dedicated connection per subscriber** and pushes streams to each one. Egress scales as O(subscribers).
+- [SFU](./01-sfu.td) maintains a **dedicated connection per subscriber** and pushes streams to each one. Egress scales as O(subscribers).
 - For a live concert with 500,000 viewers at 3 Mbps each, that is **1.5 Tbps of egress from a single server**. This does not work.
 - **CDN delivery** (HLS, DASH) handles broadcast scale by caching at edge servers, but adds **10-30 seconds of latency** because viewers must wait for buffered chunks.
-- [Cascaded SFU](./cascaded-sfu.td) distributes load across nodes, but requires custom inter-node protocols and explicit session wiring.
+- [Cascaded SFU](./03-cascaded-sfu.td) distributes load across nodes, but requires custom inter-node protocols and explicit session wiring.
 - MoQ closes the gap: **relay fan-out like a CDN, latency approaching WebRTC**, with the relay model built into the protocol itself.
 
 ## Motivation & Idea
@@ -191,20 +191,20 @@ Not suitable for group calls, conferencing, or anything requiring bidirectional 
 
 **vs other topologies:**
 
-- **[Mesh](../01-pure-p2p/mesh.td)**
+- **[Mesh](../01-pure-p2p/01-mesh.td)**
   - Entirely different problem spaces, no overlap.
-- **[SFU](./sfu.td)**
+- **[SFU](./01-sfu.td)**
   - SFU connects to every subscriber directly with O(subscribers) egress and supports bidirectional media.
   - MoQ distributes fan-out across a relay tree where the origin only connects to a handful of relays, not to every viewer.
   - Use SFU for interactive group calls, MoQ for broadcast to passive audiences.
-- **[MCU](./mcu.td)**
+- **[MCU](./02-mcu.td)**
   - MCU produces a single mixed stream; MoQ relays individual tracks without mixing.
   - They are complementary rather than competing: an MCU output could feed a MoQ origin as an ingestion step.
-- **[Cascaded SFU](./cascaded-sfu.td)**
+- **[Cascaded SFU](./03-cascaded-sfu.td)**
   - Both solve fan-out scaling but at different layers.
   - Cascaded SFU uses custom inter-node wiring on top of WebRTC and requires explicit session management.
   - MoQ builds relay fan-out into the transport protocol itself, so any compliant relay can participate without custom integration.
   - Cascaded SFU works today with existing clients; MoQ is the cleaner architecture but needs ecosystem maturity.
-- **[Hybrid](./hybrid-p2p-sfu.td)**
+- **[Hybrid](./04-hybrid-p2p-sfu.td)**
   - No overlap.
   - Hybrid optimizes interactive calls; MoQ serves passive audiences at scale.
